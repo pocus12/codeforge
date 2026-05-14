@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeForge — AI Code Generator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #05080f;
+  --blue:    #3b82f6;
+  --violet:  #7c3aed;
+  --cyan:    #06b6d4;
+  --green:   #10b981;
+  --amber:   #f59e0b;
+  --rose:    #f43f5e;
+  --white:   #ffffff;
+  --off:     #e2e8f0;
+  --muted:   #64748b;
+  --dim:     #1e293b;
+  --mono:    'JetBrains Mono', monospace;
+  --display: 'Syne', sans-serif;
+  --body:    'DM Sans', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--body);
+  background: var(--bg);
+  color: var(--white);
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* ── NOISE OVERLAY ── */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 9999; opacity: 0.45;
+}
+
+/* ── ANIMATED BG ── */
+.bg-mesh {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 1000px 700px at -5%  -10%, rgba(124,58,237,0.32) 0%, transparent 55%),
+    radial-gradient(ellipse  700px 500px at 105%  15%, rgba(59,130,246,0.28) 0%, transparent 55%),
+    radial-gradient(ellipse  500px 600px at  55% 110%, rgba(6,182,212,0.18)  0%, transparent 55%);
+  animation: meshPulse 14s ease-in-out infinite alternate;
+}
+@keyframes meshPulse {
+  0%   { transform: scale(1)    rotate(0deg);   filter: hue-rotate(0deg);  }
+  50%  { transform: scale(1.04) rotate(1.5deg); filter: hue-rotate(12deg); }
+  100% { transform: scale(1)    rotate(0deg);   filter: hue-rotate(0deg);  }
+}
+
+/* Dot grid */
+.bg-dots {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image: radial-gradient(circle, rgba(255,255,255,0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+/* ── NAV ── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 52px;
+  background: rgba(5,8,15,0.6);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.nav-logo {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--display); font-size: 18px; font-weight: 800;
+  letter-spacing: -0.5px; color: var(--white); text-decoration: none;
+}
+.nav-logo-icon {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--blue), var(--violet));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 20px rgba(124,58,237,0.45);
+  flex-shrink: 0;
+}
+.nav-logo-icon svg { width: 17px; height: 17px; }
+
+.nav-links { display: flex; align-items: center; gap: 36px; }
+.nav-links a {
+  font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.55);
+  text-decoration: none; letter-spacing: 0.1px;
+  transition: color 0.18s;
+}
+.nav-links a:hover { color: var(--white); }
+
+.nav-cta {
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 20px; border-radius: 9px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.14);
+  font-size: 13px; font-weight: 700; color: var(--white);
+  text-decoration: none; cursor: pointer;
+  transition: all 0.18s;
+}
+.nav-cta:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.25); }
+.nav-cta svg { width: 13px; height: 13px; }
+
+/* ── HERO ── */
+.hero {
+  position: relative; z-index: 10;
+  min-height: 100vh;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 120px 24px 60px;
+  text-align: center;
+}
+
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 7px 16px; border-radius: 99px;
+  background: rgba(59,130,246,0.13);
+  border: 1px solid rgba(59,130,246,0.3);
+  font-size: 11.5px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; color: #93c5fd;
+  margin-bottom: 32px;
+  animation: fadeDown 0.7s cubic-bezier(0.16,1,0.3,1) both;
+}
+.badge-pulse {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--blue);
+  animation: pulse 2s ease infinite;
+}
+@keyframes pulse { 0%,100%{ box-shadow: 0 0 0 0 rgba(59,130,246,0.5); } 50%{ box-shadow: 0 0 0 7px rgba(59,130,246,0); } }
+
+.hero-title {
+  font-family: var(--display);
+  font-size: clamp(52px, 8.5vw, 100px);
+  font-weight: 800;
+  line-height: 1.0;
+  letter-spacing: -3px;
+  max-width: 980px;
+  margin-bottom: 28px;
+  animation: fadeDown 0.7s 0.1s cubic-bezier(0.16,1,0.3,1) both;
+}
+.hero-title .line1 { display: block; color: var(--white); }
+.hero-title .line2 {
+  display: block;
+  background: linear-gradient(100deg, #60a5fa 0%, #a78bfa 40%, #67e8f9 80%);
+  background-size: 200%;
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  animation: shiftGrad 5s ease infinite;
+}
+@keyframes shiftGrad { 0%,100%{background-position:0% 50%} 50%{background-position:100% 50%} }
+
+.hero-sub {
+  font-size: 19px; font-weight: 500;
+  color: rgba(255,255,255,0.52);
+  max-width: 580px; line-height: 1.65;
+  margin-bottom: 50px;
+  animation: fadeDown 0.7s 0.2s cubic-bezier(0.16,1,0.3,1) both;
+}
+
+/* BIG CTA */
+.cta-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  animation: fadeDown 0.7s 0.3s cubic-bezier(0.16,1,0.3,1) both;
+}
+
+.btn-launch {
+  display: flex; align-items: center; gap: 12px;
+  padding: 18px 40px; border-radius: 16px;
+  background: linear-gradient(135deg, #3b82f6 0%, #7c3aed 60%, #06b6d4 100%);
+  background-size: 200% 200%; animation: shiftGrad 4s ease infinite;
+  border: none; font-family: var(--display);
+  font-size: 17px; font-weight: 800; color: var(--white);
+  cursor: pointer; position: relative; overflow: hidden;
+  box-shadow:
+    0 10px 40px rgba(124,58,237,0.5),
+    0 2px 0 rgba(255,255,255,0.15) inset;
+  transition: transform 0.18s, box-shadow 0.18s;
+  text-decoration: none;
+}
+.btn-launch::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.18) 0%, transparent 60%);
+}
+.btn-launch:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 18px 56px rgba(124,58,237,0.65), 0 2px 0 rgba(255,255,255,0.15) inset;
+}
+.btn-launch:active { transform: translateY(-1px) scale(1); }
+.btn-launch svg { width: 20px; height: 20px; position: relative; z-index: 1; }
+.btn-launch span { position: relative; z-index: 1; }
+
+.btn-watch {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 26px; border-radius: 12px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.14);
+  font-family: var(--body); font-size: 14px; font-weight: 600;
+  color: rgba(255,255,255,0.7); cursor: pointer;
+  transition: all 0.18s; text-decoration: none;
+}
+.btn-watch:hover { background: rgba(255,255,255,0.09); color: var(--white); }
+.btn-watch svg { width: 16px; height: 16px; opacity: 0.8; }
+
+.cta-hint {
+  font-size: 12px; font-weight: 500;
+  color: rgba(255,255,255,0.25); letter-spacing: 0.2px;
+}
+
+/* ── HERO EDITOR MOCKUP ── */
+.hero-mockup {
+  position: relative; z-index: 10;
+  max-width: 1000px; width: 100%; margin: 64px auto 0;
+  padding: 0 24px;
+  animation: fadeUp 0.9s 0.4s cubic-bezier(0.16,1,0.3,1) both;
+}
+
+.mockup-glow {
+  position: absolute; inset: -40px;
+  background: radial-gradient(ellipse 80% 60% at 50% 50%, rgba(124,58,237,0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.mockup {
+  background: rgba(10,14,26,0.92);
+  border: 1px solid rgba(255,255,255,0.11);
+  border-radius: 18px; overflow: hidden;
+  box-shadow:
+    0 50px 120px rgba(0,0,0,0.75),
+    0 0 0 1px rgba(255,255,255,0.04),
+    0 0 80px rgba(59,130,246,0.1);
+  backdrop-filter: blur(12px);
+}
+
+.mockup-topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 13px 18px;
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.mtb-dots { display: flex; gap: 6px; }
+.mtb-dot { width: 11px; height: 11px; border-radius: 50%; }
+.mtb-dot:nth-child(1){ background: #ff5f57; }
+.mtb-dot:nth-child(2){ background: #febc2e; }
+.mtb-dot:nth-child(3){ background: #28c840; }
+.mtb-title {
+  margin: 0 auto;
+  font-family: var(--mono); font-size: 11px; font-weight: 400;
+  color: rgba(255,255,255,0.28); letter-spacing: 0.3px;
+}
+.mtb-lang {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 6px;
+  background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.28);
+  font-family: var(--mono); font-size: 10px; font-weight: 500; color: #93c5fd;
+}
+.mtb-lang .ld { width: 6px; height: 6px; border-radius: 50%; background: #3776ab; }
+
+.mockup-split {
+  display: grid; grid-template-columns: 1fr 1fr;
+  min-height: 300px;
+}
+
+.mock-left {
+  padding: 22px 24px;
+  border-right: 1px solid rgba(255,255,255,0.06);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.mock-section-label {
+  display: flex; align-items: center; gap: 7px;
+  font-family: var(--mono); font-size: 9px; font-weight: 500;
+  letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.25);
+}
+.mock-section-label svg { width: 11px; height: 11px; opacity: 0.6; }
+
+.mock-prompt {
+  font-family: var(--mono); font-size: 13px; line-height: 1.75;
+  color: rgba(255,255,255,0.82);
+}
+.mock-cursor {
+  display: inline-block; width: 8px; height: 15px;
+  background: var(--blue); vertical-align: middle;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+.mock-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.mpill {
+  padding: 4px 10px; border-radius: 99px;
+  font-family: var(--mono); font-size: 10px; font-weight: 500;
+  border: 1px solid;
+}
+.mp1{ color:#93c5fd; border-color:rgba(59,130,246,0.35); background:rgba(59,130,246,0.1); }
+.mp2{ color:#67e8f9; border-color:rgba(6,182,212,0.35);  background:rgba(6,182,212,0.1);  }
+.mp3{ color:#6ee7b7; border-color:rgba(16,185,129,0.35); background:rgba(16,185,129,0.1); }
+.mp4{ color:#fcd34d; border-color:rgba(245,158,11,0.35); background:rgba(245,158,11,0.1); }
+
+.mock-right {
+  padding: 22px 24px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.8;
+}
+.mock-out-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 9px; font-weight: 500; letter-spacing: 1px;
+  text-transform: uppercase; color: rgba(255,255,255,0.25);
+  margin-bottom: 14px;
+}
+.out-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,0.6);
+}
+/* syntax */
+.sy-kw  { color: #c792ea; }
+.sy-fn  { color: #82aaff; }
+.sy-str { color: #c3e88d; }
+.sy-tp  { color: #ffcb6b; }
+.sy-cm  { color: #4a5568; font-style: italic; }
+.sy-op  { color: #89ddff; }
+.sy-num { color: #f78c6c; }
+
+/* ── STATS ── */
+.stats {
+  position: relative; z-index: 10;
+  display: flex; justify-content: center; align-items: stretch;
+  gap: 0; max-width: 800px; margin: 0 auto;
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 18px; overflow: hidden;
+  background: rgba(255,255,255,0.02);
+  backdrop-filter: blur(10px);
+  margin-top: 60px;
+  animation: fadeUp 0.7s 0.6s cubic-bezier(0.16,1,0.3,1) both;
+}
+.stat {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px;
+  padding: 28px 16px;
+  border-right: 1px solid rgba(255,255,255,0.07);
+  transition: background 0.2s;
+}
+.stat:last-child { border-right: none; }
+.stat:hover { background: rgba(255,255,255,0.03); }
+.stat-n {
+  font-family: var(--display); font-size: 34px; font-weight: 800;
+  letter-spacing: -1px; color: var(--white);
+  background: linear-gradient(135deg, var(--white), rgba(255,255,255,0.6));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.stat-l { font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.4); }
+
+/* ── FEATURES ── */
+#features {
+  position: relative; z-index: 10;
+  padding: 110px 52px 100px;
+}
+
+.sec-eyebrow {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  font-size: 11px; font-weight: 700; letter-spacing: 2px;
+  text-transform: uppercase; color: #93c5fd;
+  margin-bottom: 18px;
+}
+.sec-line { width: 30px; height: 1px; background: rgba(59,130,246,0.5); }
+
+.sec-title {
+  font-family: var(--display); text-align: center;
+  font-size: clamp(34px, 4.5vw, 54px); font-weight: 800;
+  letter-spacing: -1.5px; line-height: 1.08;
+  margin-bottom: 14px; color: var(--white);
+}
+.sec-sub {
+  text-align: center; font-size: 17px; font-weight: 500;
+  color: rgba(255,255,255,0.45); max-width: 500px; margin: 0 auto 64px; line-height: 1.6;
+}
+
+.feat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px; max-width: 1080px; margin: 0 auto;
+}
+
+.feat {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 18px; padding: 28px;
+  transition: all 0.25s cubic-bezier(0.16,1,0.3,1);
+  position: relative; overflow: hidden;
+}
+.feat::before {
+  content:''; position:absolute; inset:0; border-radius:inherit;
+  opacity: 0; transition: opacity 0.3s;
+}
+.feat:hover { transform: translateY(-5px); border-color: rgba(255,255,255,0.13); }
+.feat:hover::before { opacity: 1; }
+
+.feat.fb::before { background: radial-gradient(circle at 0% 0%, rgba(59,130,246,0.1), transparent 65%); }
+.feat.fv::before { background: radial-gradient(circle at 0% 0%, rgba(124,58,237,0.1), transparent 65%); }
+.feat.fc::before { background: radial-gradient(circle at 0% 0%, rgba(6,182,212,0.1), transparent 65%); }
+.feat.fg::before { background: radial-gradient(circle at 0% 0%, rgba(16,185,129,0.1), transparent 65%); }
+.feat.fa::before { background: radial-gradient(circle at 0% 0%, rgba(245,158,11,0.1), transparent 65%); }
+.feat.fr::before { background: radial-gradient(circle at 0% 0%, rgba(244,63,94,0.1), transparent 65%); }
+
+.feat-icon {
+  width: 46px; height: 46px; border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 18px;
+}
+.feat-icon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.fi-b { background: rgba(59,130,246,0.18);  color: #93c5fd;  }
+.fi-v { background: rgba(124,58,237,0.18);  color: #c4b5fd;  }
+.fi-c { background: rgba(6,182,212,0.18);   color: #67e8f9;  }
+.fi-g { background: rgba(16,185,129,0.18);  color: #6ee7b7;  }
+.fi-a { background: rgba(245,158,11,0.18);  color: #fcd34d;  }
+.fi-r { background: rgba(244,63,94,0.18);   color: #fda4af;  }
+
+.feat-title { font-family: var(--display); font-size: 17px; font-weight: 700; margin-bottom: 10px; color: var(--white); }
+.feat-desc  { font-size: 14px; line-height: 1.65; color: rgba(255,255,255,0.5); font-weight: 400; }
+
+/* wide card */
+.feat.wide {
+  grid-column: span 2;
+  display: grid; grid-template-columns: 1fr 1.1fr; gap: 24px; align-items: center;
+}
+.feat-mini-screen {
+  background: rgba(5,8,15,0.7);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px; overflow: hidden;
+  font-family: var(--mono); font-size: 11px; line-height: 1.75;
+}
+.fms-bar {
+  display: flex; gap: 5px; padding: 8px 12px;
+  background: rgba(255,255,255,0.04);
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.fms-d { width: 8px; height: 8px; border-radius: 50%; }
+.fd1{background:#ff5f57} .fd2{background:#febc2e} .fd3{background:#28c840}
+.fms-body { padding: 14px 16px; color: rgba(255,255,255,0.6); }
+.lang-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+.ltag {
+  padding: 3px 9px; border-radius: 6px;
+  font-size: 10px; font-weight: 700; border: 1px solid;
+}
+.lt-py { color:#3776ab; border-color:rgba(55,118,171,0.4); background:rgba(55,118,171,0.12); }
+.lt-js { color:#f7df1e; border-color:rgba(247,223,30,0.4);  background:rgba(247,223,30,0.12); }
+.lt-ts { color:#3178c6; border-color:rgba(49,120,198,0.4);  background:rgba(49,120,198,0.12); }
+.lt-rs { color:#ce422b; border-color:rgba(206,66,43,0.4);   background:rgba(206,66,43,0.12);  }
+.lt-go { color:#00add8; border-color:rgba(0,173,216,0.4);   background:rgba(0,173,216,0.12);  }
+.lt-sw { color:#fa7343; border-color:rgba(250,115,67,0.4);  background:rgba(250,115,67,0.12); }
+
+/* ── LANGUAGES STRIP ── */
+#langs {
+  position: relative; z-index: 10;
+  padding: 80px 52px;
+  border-top: 1px solid rgba(255,255,255,0.05);
+}
+.langs-wrap {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  justify-content: center; max-width: 880px; margin: 48px auto 0;
+}
+.lang-chip {
+  display: flex; align-items: center; gap: 9px;
+  padding: 10px 18px; border-radius: 99px;
+  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(255,255,255,0.03);
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75);
+  transition: all 0.2s cubic-bezier(0.16,1,0.3,1);
+  cursor: default;
+}
+.lang-chip:hover { transform: scale(1.07); border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.07); color: var(--white); }
+.lc-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* ── FINAL CTA ── */
+#final-cta {
+  position: relative; z-index: 10;
+  padding: 120px 24px;
+  text-align: center;
+  border-top: 1px solid rgba(255,255,255,0.05);
+  overflow: hidden;
+}
+#final-cta::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 700px 500px at 50% 100%, rgba(124,58,237,0.18) 0%, transparent 65%),
+    radial-gradient(ellipse 400px 300px at 20% 50%,  rgba(59,130,246,0.12) 0%, transparent 60%);
+}
+.cta-title {
+  font-family: var(--display);
+  font-size: clamp(38px, 5.5vw, 68px);
+  font-weight: 800; letter-spacing: -2px; line-height: 1.08;
+  margin-bottom: 20px; position: relative; z-index: 1;
+}
+.cta-sub {
+  font-size: 18px; font-weight: 500;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 44px; position: relative; z-index: 1;
+}
+.cta-btn-big {
+  display: inline-flex; align-items: center; gap: 13px;
+  padding: 20px 48px; border-radius: 18px;
+  background: linear-gradient(135deg, #3b82f6, #7c3aed 50%, #06b6d4);
+  background-size: 200%; animation: shiftGrad 4s ease infinite;
+  border: none; font-family: var(--display);
+  font-size: 19px; font-weight: 800; color: var(--white);
+  cursor: pointer; transition: all 0.2s;
+  box-shadow: 0 14px 48px rgba(124,58,237,0.5), 0 2px 0 rgba(255,255,255,0.15) inset;
+  position: relative; overflow: hidden; z-index: 1; text-decoration: none;
+}
+.cta-btn-big::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(255,255,255,0.16),transparent); }
+.cta-btn-big:hover { transform: translateY(-3px); box-shadow: 0 22px 64px rgba(124,58,237,0.65), 0 2px 0 rgba(255,255,255,0.15) inset; }
+.cta-btn-big svg { width: 22px; height: 22px; position: relative; z-index:1; }
+.cta-btn-big span { position: relative; z-index:1; }
+.cta-note { font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.22); margin-top: 16px; position: relative; z-index:1; }
+
+/* ── FOOTER ── */
+footer {
+  position: relative; z-index: 10;
+  border-top: 1px solid rgba(255,255,255,0.05);
+  padding: 28px 52px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.foot-logo { font-family: var(--display); font-size: 14px; font-weight: 800; color: rgba(255,255,255,0.3); }
+.foot-txt { font-size: 12px; color: rgba(255,255,255,0.2); }
+
+/* ── KEYFRAMES ── */
+@keyframes fadeDown { from{opacity:0;transform:translateY(-22px)} to{opacity:1;transform:none} }
+@keyframes fadeUp   { from{opacity:0;transform:translateY(28px)}  to{opacity:1;transform:none} }
+</style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+<div class="bg-dots"></div>
+
+<!-- NAV -->
+<nav>
+  <a class="nav-logo" href="#">
+    <div class="nav-logo-icon">
+      <svg viewBox="0 0 24 24" fill="white"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    </div>
+    CodeForge
+  </a>
+
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#langs">Languages</a>
+    <a href="#">Docs</a>
+  </div>
+
+  <a class="nav-cta" href="https://pocus12.github.io/codegen/" target="_blank">
+    <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    Open Studio
+  </a>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-badge">
+    <div class="badge-pulse"></div>
+    AI-Powered · 15 Languages · Free to Use
+  </div>
+
+  <h1 class="hero-title">
+    <span class="line1">Describe it.</span>
+    <span class="line2">We write the code.</span>
+  </h1>
+
+  <p class="hero-sub">
+    Turn plain English into production-ready code for any language, instantly. The IDE that thinks alongside you.
+  </p>
+
+  <div class="cta-wrap">
+    <a class="btn-launch" href="https://pocus12.github.io/codegen/" target="_blank">
+      <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>Start Coding Free</span>
+    </a>
+    <a class="btn-watch" href="#features">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+      See Features
+    </a>
+    <div class="cta-hint">No signup required · Works in your browser</div>
+  </div>
+
+  <!-- Editor mockup -->
+  <div class="hero-mockup">
+    <div class="mockup-glow"></div>
+    <div class="mockup">
+      <div class="mockup-topbar">
+        <div class="mtb-dots">
+          <div class="mtb-dot"></div>
+          <div class="mtb-dot"></div>
+          <div class="mtb-dot"></div>
+        </div>
+        <div class="mtb-title">CodeForge Studio — main.py</div>
+        <div class="mtb-lang">
+          <div class="ld"></div>
+          Python 3.12
+        </div>
+      </div>
+      <div class="mockup-split">
+        <div class="mock-left">
+          <div class="mock-section-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Your Prompt
+          </div>
+          <div class="mock-prompt">
+            Build a REST API that:<br>
+            — validates email &amp; age fields<br>
+            — saves to async SQLite DB<br>
+            — returns 201 on success<br><br>
+            Add type hints and full<br>
+            error handling<span class="mock-cursor"></span>
+          </div>
+          <div class="mock-pills">
+            <span class="mpill mp1">+ error handling</span>
+            <span class="mpill mp2">+ type hints</span>
+            <span class="mpill mp3">+ unit tests</span>
+            <span class="mpill mp4">+ docstrings</span>
+          </div>
+        </div>
+        <div class="mock-right">
+          <div class="mock-out-label">
+            <div class="out-dot"></div>
+            Generated · 52 lines
+          </div>
+          <span class="sy-kw">from</span> <span class="sy-fn">dataclasses</span> <span class="sy-kw">import</span> dataclass<br>
+          <span class="sy-kw">import</span> <span class="sy-fn">aiosqlite</span>, re, logging<br><br>
+          <span class="sy-fn">@dataclass</span><br>
+          <span class="sy-kw">class</span> <span class="sy-tp">User</span>:<br>
+          &nbsp;&nbsp;name: <span class="sy-tp">str</span><br>
+          &nbsp;&nbsp;email: <span class="sy-tp">str</span><br>
+          &nbsp;&nbsp;age: <span class="sy-tp">int</span><br><br>
+          <span class="sy-kw">async def</span> <span class="sy-fn">create_user</span>(<br>
+          &nbsp;&nbsp;payload: <span class="sy-tp">dict</span><br>
+          ) -> <span class="sy-tp">User</span>:<br>
+          &nbsp;&nbsp;<span class="sy-cm"># validate &amp; persist…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-n">15+</div>
+      <div class="stat-l">Languages</div>
+    </div>
+    <div class="stat">
+      <div class="stat-n">&lt;2s</div>
+      <div class="stat-l">Generation</div>
+    </div>
+    <div class="stat">
+      <div class="stat-n">∞</div>
+      <div class="stat-l">Projects</div>
+    </div>
+    <div class="stat">
+      <div class="stat-n">100%</div>
+      <div class="stat-l">Free to Start</div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="sec-eyebrow">
+    <span class="sec-line"></span>
+    Everything you need
+    <span class="sec-line"></span>
+  </div>
+  <h2 class="sec-title">Built for how developers<br>actually work</h2>
+  <p class="sec-sub">A full IDE purpose-built for AI-assisted development. No bloat, just speed.</p>
+
+  <div class="feat-grid">
+
+    <!-- Wide card -->
+    <div class="feat wide fb">
+      <div>
+        <div class="feat-icon fi-b">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </div>
+        <div class="feat-title">15 Languages, One Click</div>
+        <div class="feat-desc">Switch between Python, TypeScript, Rust, Go, Swift, SQL and 9 more in an instant. Output, syntax highlighting, and file extensions all update automatically.</div>
+      </div>
+      <div class="feat-mini-screen">
+        <div class="fms-bar">
+          <div class="fms-d fd1"></div>
+          <div class="fms-d fd2"></div>
+          <div class="fms-d fd3"></div>
+        </div>
+        <div class="fms-body">
+          <div style="font-size:9px;color:rgba(255,255,255,0.3);letter-spacing:1px;margin-bottom:10px;text-transform:uppercase;">Select Language</div>
+          <div class="lang-row">
+            <span class="ltag lt-py">Python</span>
+            <span class="ltag lt-js">JavaScript</span>
+            <span class="ltag lt-ts">TypeScript</span>
+            <span class="ltag lt-rs">Rust</span>
+            <span class="ltag lt-go">Go</span>
+            <span class="ltag lt-sw">Swift</span>
+          </div>
+          <div style="font-size:10px;color:rgba(255,255,255,0.2);margin-top:10px;">+ 9 more…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tall card -->
+    <div class="feat fv">
+      <div class="feat-icon fi-v">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      </div>
+      <div class="feat-title">Live Syntax Highlighting</div>
+      <div class="feat-desc">Beautiful, accurate color coding for every language as your code generates in real time. Line numbers and full monospace experience.</div>
+      <div class="feat-mini-screen" style="margin-top:20px;">
+        <div class="fms-bar"><div class="fms-d fd1"></div><div class="fms-d fd2"></div><div class="fms-d fd3"></div></div>
+        <div class="fms-body" style="font-size:11px;line-height:1.75;">
+          <span style="color:#c792ea">class</span> <span style="color:#ffcb6b">Processor</span>:<br>
+          &nbsp;&nbsp;<span style="color:#c792ea">async def</span> <span style="color:#82aaff">run</span>(self):<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#546e7a"># handle data</span><br>
+          &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#c792ea">return</span> <span style="color:#c3e88d">"ok"</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="feat fc">
+      <div class="feat-icon fi-c">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      </div>
+      <div class="feat-title">File &amp; Folder Context</div>
+      <div class="feat-desc">Attach local files, folders, images, and URLs as context so the AI generates code that fits perfectly into your existing project.</div>
+    </div>
+
+    <div class="feat fg">
+      <div class="feat-icon fi-g">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div class="feat-title">Smart Context Pills</div>
+      <div class="feat-desc">One-click modifiers to append error handling, type annotations, unit tests, docstrings, and async patterns to any prompt.</div>
+    </div>
+
+    <div class="feat fa">
+      <div class="feat-icon fi-a">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </div>
+      <div class="feat-title">Copy, Download &amp; Run</div>
+      <div class="feat-desc">Copy to clipboard, download with the correct file extension, or run in a sandboxed environment — straight from the output panel.</div>
+    </div>
+
+    <div class="feat fr">
+      <div class="feat-icon fi-r">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+      </div>
+      <div class="feat-title">Project Explorer</div>
+      <div class="feat-desc">Full file tree with create and organize. Structure your generated code into a real multi-file project layout with folders.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- LANGUAGES -->
+<section id="langs">
+  <div class="sec-eyebrow">
+    <span class="sec-line"></span>
+    Supported languages
+    <span class="sec-line"></span>
+  </div>
+  <h2 class="sec-title">Code in <span style="background:linear-gradient(100deg,#60a5fa,#a78bfa,#67e8f9);-webkit-background-clip:text;-webkit-text-fill-color:transparent">any language</span></h2>
+  <p class="sec-sub">From backend APIs to iOS apps, SQL queries to GraphQL schemas.</p>
+
+  <div class="langs-wrap">
+    <div class="lang-chip"><div class="lc-dot" style="background:#3776ab"></div>Python</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#f7df1e"></div>JavaScript</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#3178c6"></div>TypeScript</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#ce422b"></div>Rust</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#00add8"></div>Go</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#fa7343"></div>Swift</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#7f52ff"></div>Kotlin</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#f89820"></div>Java</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#659ad2"></div>C++</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#02569b"></div>Flutter / Dart</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#e34f26"></div>HTML / CSS</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#00758f"></div>SQL</div>
+    <div class="lang-chip"><div class="lc-dot" style="background:#e535ab"></div>GraphQL</div>
+    <div class="lang-chip" style="border-color:rgba(255,255,255,0.15)"><span style="color:rgba(255,255,255,0.35)">+ more soon</span></div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section id="final-cta">
+  <h2 class="cta-title">Ready to build<br><span style="background:linear-gradient(100deg,#60a5fa,#a78bfa,#67e8f9);-webkit-background-clip:text;-webkit-text-fill-color:transparent">10× faster?</span></h2>
+  <p class="cta-sub">No signup. No install. Just open and start generating.</p>
+  <a class="cta-btn-big" href="https://pocus12.github.io/codegen/" target="_blank">
+    <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    <span>Launch CodeForge Studio</span>
+  </a>
+  <div class="cta-note">Free forever · Works in any modern browser</div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="foot-logo">CodeForge Studio</div>
+  <div class="foot-txt">Built with ⚡ · Open source</div>
+</footer>
+
+</body>
+</html>
